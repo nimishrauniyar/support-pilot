@@ -1,0 +1,116 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <title>SupportPilot</title>
+    <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+    <style>
+      body { background: #f6f8fb; color: #182230; font-family: system-ui, sans-serif; margin: 0; }
+      main { margin: auto; max-width: 1100px; padding: 2rem; }
+      .grid { display: grid; gap: 1rem; grid-template-columns: repeat(auto-fit, minmax(260px, 1fr)); }
+      .card { background: white; border-radius: 10px; box-shadow: 0 2px 8px #18223018; padding: 1rem; }
+      .wide { grid-column: 1 / -1; }
+      table { border-collapse: collapse; width: 100%; }
+      td, th { border-bottom: 1px solid #e6e9ef; padding: .55rem; text-align: left; }
+      .metric { font-size: 1.5rem; font-weight: 700; }
+      #status { color: #596579; }
+    </style>
+  </head>
+  <body>
+    <main>
+      <h1>SupportPilot</h1>
+      <p id="status">Loading incident data…</p>
+      <section class="grid">
+        <article class="card">
+          <h2>Latest metrics</h2>
+          <div id="metrics">No metrics collected yet.</div>
+        </article>
+        <article class="card">
+          <h2>Top errors</h2>
+          <table><thead><tr><th>Category</th><th>Count</th><th></th></tr></thead><tbody id="top-errors"></tbody></table>
+        </article>
+        <article class="card">
+          <h2>Runbook analysis</h2>
+          <div id="analysis">Choose an error group to analyze it with the matching runbooks.</div>
+        </article>
+        <article class="card wide">
+          <h2>Error trend (last 24 hours)</h2>
+          <canvas id="trend-chart"></canvas>
+        </article>
+      </section>
+    </main>
+    <script>
+      const status = document.querySelector('#status');
+
+      function escapeText(value) {
+        const element = document.createElement('span');
+        element.textContent = value;
+        return element.innerHTML;
+      }
+
+      function showMetrics(metrics) {
+        const target = document.querySelector('#metrics');
+        if (!metrics) return;
+        target.innerHTML = `
+          <p class="metric">${metrics.connections ?? '—'} active connections</p>
+          <p>Disk: ${metrics.disk_used_pct ?? '—'}% used</p>
+          <p>Memory: ${metrics.mem_used_pct ?? '—'}% used</p>
+          <small>Collected: ${new Date(metrics.ts).toLocaleString()}</small>`;
+      }
+
+      function showTopErrors(errors) {
+        document.querySelector('#top-errors').innerHTML = errors.map((error) =>
+          `<tr title="${escapeText(error.signature)}"><td>${escapeText(error.category)}</td><td>${error.count}</td><td><button data-group-id="${Number(error.id)}">Analyze</button></td></tr>`
+        ).join('') || '<tr><td colspan="3">No errors yet.</td></tr>';
+        document.querySelectorAll('[data-group-id]').forEach((button) => {
+          button.addEventListener('click', () => analyzeError(button.dataset.groupId));
+        });
+      }
+
+      async function analyzeError(groupId) {
+        const target = document.querySelector('#analysis');
+        target.textContent = 'Retrieving runbooks and analyzing…';
+        try {
+          const response = await fetch(`/errors/${groupId}/analyze`, { method: 'POST' });
+          if (!response.ok) throw new Error('analysis failed');
+          const analysis = await response.json();
+          target.innerHTML = `<p><strong>Root cause:</strong> ${escapeText(analysis.root_cause)}</p>
+            <p><strong>Suggested fix:</strong> ${escapeText(analysis.suggested_fix)}</p>
+            <p><strong>Sources:</strong> ${analysis.sources.map(escapeText).join(', ') || 'none'}</p>`;
+        } catch {
+          target.textContent = 'Analysis is unavailable. Check the Gemini key and runbook index.';
+        }
+      }
+
+      function showTrend(trend) {
+        const hours = [...new Set(trend.map((row) => row.hour))];
+        const categories = [...new Set(trend.map((row) => row.category))];
+        const datasets = categories.map((category, index) => ({
+          label: category,
+          borderColor: ['#2563eb', '#dc2626', '#d97706', '#7c3aed', '#059669'][index % 5],
+          tension: 0.2,
+          data: hours.map((hour) => trend.find((row) => row.hour === hour && row.category === category)?.count ?? 0),
+        }));
+        new Chart(document.querySelector('#trend-chart'), {
+          type: 'line',
+          data: { labels: hours.map((hour) => new Date(hour).toLocaleString()), datasets },
+          options: { responsive: true, scales: { y: { beginAtZero: true, ticks: { precision: 0 } } } },
+        });
+      }
+
+      Promise.all([
+        fetch('/errors/top?limit=5').then((response) => response.json()),
+        fetch('/errors/trend?hours=24').then((response) => response.json()),
+        fetch('/metrics/latest').then((response) => response.json()),
+      ]).then(([errors, trend, metrics]) => {
+        showTopErrors(errors);
+        showTrend(trend);
+        showMetrics(metrics);
+        status.textContent = 'Live PostgreSQL incident data';
+      }).catch(() => {
+        status.textContent = 'Dashboard data is unavailable. Check /health and PostgreSQL.';
+      });
+    </script>
+  </body>
+</html>

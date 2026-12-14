@@ -1,0 +1,28 @@
+# Local secrets
+.env
+
+# Python
+__pycache__/
+*.py[cod]
+.pytest_cache/
+.coverage
+htmlcov/
+.venv/
+venv/
+
+# PostgreSQL's mounted runtime logs; keep the directory in Git.
+logs/*
+!logs/.gitkeep
+
+# Generated collector reports and the saved PostgreSQL log offset.
+data/*
+!data/.gitkeep
+collector-cron.log
+
+# Local ChromaDB vector index.
+chroma_db/
+
+# Local editor and operating-system files
+.DS_Store
+.vscode/
+.idea/
