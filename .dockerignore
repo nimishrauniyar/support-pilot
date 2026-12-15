@@ -1,0 +1,10 @@
+# Keep local secrets, generated data, and development tools out of the image build context.
+.git/
+.env
+.venv/
+__pycache__/
+.pytest_cache/
+logs/
+data/
+chroma_db/
+*.py[cod]

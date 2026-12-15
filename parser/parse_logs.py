@@ -233,7 +233,9 @@ def main() -> None:
         data_dir = project_dir / data_dir
     files = collected_files(args.files, data_dir)
     if not files:
-        raise SystemExit("No collector reports found.")
+        # A fresh Compose stack has no reports yet; this is not an ingestion failure.
+        print("No collector reports found; nothing to parse.")
+        return
 
     events = [event for path in files for event in parse_log_file(path)]
     metrics = [metric for path in files if (metric := parse_system_metrics(path)) is not None]

@@ -1,5 +1,7 @@
 # SupportPilot
 
+[![CI](https://github.com/nimishrauniyar/support-pilot/actions/workflows/ci.yml/badge.svg)](https://github.com/nimishrauniyar/support-pilot/actions/workflows/ci.yml)
+
 SupportPilot is an AI-assisted incident-triage project for PostgreSQL. It will collect logs and host metrics, group errors, store incident data, and present troubleshooting guidance from runbooks.
 
 This first phase provides the project layout, a local PostgreSQL 16 instance with useful incident logging, and safe-to-run fault examples.
@@ -117,6 +119,28 @@ Verify the parser logic without a database:
 ```
 
 The parser uses `DATABASE_URL` when it is set. For the local Docker database it instead builds the connection from the existing `POSTGRES_*` values in `.env`, so the password is configured in one place.
+
+## Run the Docker stack
+
+Start PostgreSQL, the API, and the one-shot parser service together:
+
+```sh
+docker compose up --build
+```
+
+On a fresh database volume, PostgreSQL applies `schema.sql` automatically. The parser exits successfully when no collector report exists yet. After collecting a new report, run it again:
+
+```sh
+docker compose run --rm parser
+```
+
+Build the persistent local runbook index used by the API:
+
+```sh
+docker compose run --rm api python -m rag.index
+```
+
+Verify the running API at `http://127.0.0.1:8000/` and inspect services with `docker compose ps`. If you already have a local database volume from before this phase, apply the schema manually using the command in **Parse and store incidents**, or recreate the development volume with `docker compose down -v`.
 
 ## Run the dashboard API
 

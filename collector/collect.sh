@@ -7,11 +7,12 @@ fail() {
   exit 1
 }
 
-project_dir=$(CDPATH= cd "$(dirname "$0")/.." && pwd) || fail "could not find the project directory"
+project_dir=$(CDPATH='' cd "$(dirname "$0")/.." && pwd) || fail "could not find the project directory"
 
 # Cron has a minimal environment, so load the project's local settings when present.
 if [ -f "$project_dir/.env" ]; then
   set -a
+  # shellcheck source=/dev/null
   . "$project_dir/.env"
   set +a
 fi
@@ -32,17 +33,18 @@ case "$COLLECTOR_DATA_DIR" in
   *) data_dir=$project_dir/$COLLECTOR_DATA_DIR ;;
 esac
 
-for command in awk df free head mktemp ps psql sort tail wc; do
+for command in awk df find free head mktemp ps psql sort tail wc; do
   command -v "$command" >/dev/null 2>&1 || fail "required command is missing: $command"
 done
 
 [ -d "$log_dir" ] || fail "PostgreSQL log directory does not exist: $log_dir"
 mkdir -p "$data_dir" || fail "could not create data directory: $data_dir"
 [ -n "${POSTGRES_PASSWORD:-}" ] || fail "POSTGRES_PASSWORD must be set in .env or the environment"
-export PGPASSWORD=$POSTGRES_PASSWORD
+export PGPASSWORD="$POSTGRES_PASSWORD"
 
 # PostgreSQL rotates logs, so a new filename starts at byte zero.
-current_log=$(ls -t "$log_dir"/*.log 2>/dev/null | awk 'NR == 1 { print; exit }')
+# PostgreSQL's timestamped filenames sort in the same order as their rotation time.
+current_log=$(find "$log_dir" -type f -name '*.log' -print | sort | tail -n 1)
 [ -n "$current_log" ] && [ -f "$current_log" ] || fail "no PostgreSQL .log files found in: $log_dir"
 [ -r "$current_log" ] || fail "PostgreSQL log file is not readable: $current_log"
 

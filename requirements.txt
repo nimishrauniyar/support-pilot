@@ -4,7 +4,11 @@ uvicorn[standard]>=0.30,<1.0
 psycopg[binary]>=3.2,<4.0
 chromadb>=1.0,<2.0
 sentence-transformers>=3.0,<4.0
-google-genai>=1.0,<2.0
+# Linux containers only need CPU embeddings; avoid downloading GPU runtimes in CI and Docker.
+--extra-index-url https://download.pytorch.org/whl/cpu
+torch==2.15.0+cpu; sys_platform == "linux"
+torch==2.15.0; sys_platform == "darwin"
+google-genai==1.75.0
 
 # Test dependency.
 pytest>=8.0,<9.0
