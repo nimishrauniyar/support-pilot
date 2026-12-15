@@ -22,6 +22,23 @@ logs/                PostgreSQL logs written by Docker (ignored by Git)
 data/                Timestamped collector reports and its saved log offset
 ```
 
+## Architecture
+
+```mermaid
+flowchart LR
+    Browser[Browser dashboard] --> API[FastAPI API]
+    API --> DB[(PostgreSQL)]
+    API --> Chroma[(ChromaDB runbook index)]
+    API --> Gemini[Gemini API]
+    Runbooks[Markdown runbooks] --> Indexer[RAG indexer]
+    Indexer --> Chroma
+    Collector[POSIX collector / cron] --> Logs[PostgreSQL logs]
+    Collector --> Reports[data collection reports]
+    Logs --> Parser[Python parser]
+    Reports --> Parser
+    Parser --> DB
+```
+
 ## Prerequisites
 
 - Docker Desktop with Docker Compose
@@ -173,6 +190,25 @@ curl -X POST http://127.0.0.1:8000/errors/1/analyze
 ```
 
 The analysis retrieves the three most relevant runbook chunks, asks Gemini to use only that context, and returns `root_cause`, `suggested_fix`, and the retrieved runbook file names. When the runbooks do not support a conclusion, it returns `insufficient information`.
+
+## Deploy to Amazon EC2
+
+For a step-by-step Ubuntu EC2 deployment, including a restricted security group, Docker installation, configuration, and the collector cron job, see [docs/DEPLOY_EC2.md](docs/DEPLOY_EC2.md).
+
+## Troubleshooting
+
+- **Cannot open the dashboard:** Confirm EC2 security group port `8000` allows your current public IP, then run `docker compose ps` and `docker compose logs api`.
+- **PostgreSQL is unhealthy:** Run `docker compose logs postgres`. On a disposable local deployment, `docker compose down -v` recreates the database and applies `schema.sql` again; it deletes stored database data.
+- **Parser reports no files:** Run `sh collector/collect.sh` on the Linux host first, confirm `data/collection-*.log` exists, then run `docker compose run --rm parser`.
+- **Collector fails from cron:** Check `collector-cron.log`, make sure `postgresql-client` and `free` are installed, and use absolute paths in the crontab line.
+- **Analyze action is unavailable:** Run `docker compose run --rm api python -m rag.index`, set `GEMINI_API_KEY` in `.env`, and restart the API with `docker compose up -d api`.
+
+## Limitations and future work
+
+- This is a single-host learning deployment: it has no high availability, backups, TLS termination, authentication, or secret manager.
+- The parser is manually rerun after each collection and can re-ingest a report; add durable ingestion checkpoints and a scheduled parser worker.
+- RAG uses local embeddings and a third-party Gemini API; add evaluation datasets, access controls, rate limits, and human approval before production remediation.
+- Add alerting, structured PostgreSQL logging, database migrations, and HTTPS behind a reverse proxy for a production-ready service.
 
 Stop the local stack when finished:
 
