@@ -54,6 +54,7 @@ Signed-By: /etc/apt/keyrings/docker.asc
 EOF
 sudo apt-get update
 sudo apt-get install -y docker-ce docker-ce-cli containerd.io docker-buildx-plugin docker-compose-plugin
+sudo systemctl enable --now docker
 sudo usermod -aG docker "$USER"
 ```
 
@@ -143,3 +144,5 @@ docker compose down
 ```
 
 `docker compose down -v` deletes the PostgreSQL and ChromaDB volumes. Use it only for a disposable development environment and only after confirming that no data must be kept.
+
+On an older local Docker installation that provides `docker-compose` instead, replace `docker compose` with `docker-compose`. The EC2 installation above uses the current `docker compose` plugin.

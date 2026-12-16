@@ -10,7 +10,8 @@ services:
       # Password authentication is needed for the intentional failed-login scenario.
       POSTGRES_INITDB_ARGS: --auth-host=scram-sha-256
     ports:
-      - "5432:5432"
+      # The collector connects locally; PostgreSQL is not exposed to the network.
+      - "127.0.0.1:5432:5432"
     volumes:
       - postgres_data:/var/lib/postgresql/data
       - ./logs:/var/log/postgresql

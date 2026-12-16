@@ -2,9 +2,9 @@
 
 [![CI](https://github.com/nimishrauniyar/support-pilot/actions/workflows/ci.yml/badge.svg)](https://github.com/nimishrauniyar/support-pilot/actions/workflows/ci.yml)
 
-SupportPilot is an AI-assisted incident-triage project for PostgreSQL. It will collect logs and host metrics, group errors, store incident data, and present troubleshooting guidance from runbooks.
+SupportPilot is an AI-assisted incident-triage project for PostgreSQL. It collects logs and host metrics, groups errors, stores incident data, presents a FastAPI dashboard, and uses local runbooks plus Gemini for context-grounded troubleshooting guidance.
 
-This first phase provides the project layout, a local PostgreSQL 16 instance with useful incident logging, and safe-to-run fault examples.
+It is a learning project designed to be easy to explain: each part has one focused job, configuration comes from environment variables, and the full local stack runs with Docker Compose.
 
 ## Project layout
 
@@ -44,6 +44,8 @@ flowchart LR
 - Docker Desktop with Docker Compose
 - Python 3.11
 
+This guide uses the current Compose command, `docker compose`. If your installation only provides the legacy `docker-compose` command (as on this Mac), replace `docker compose` with `docker-compose` in the commands below.
+
 Create the project-local environment and install the declared dependencies before running Python commands:
 
 ```sh
@@ -58,6 +60,8 @@ python3.11 -m venv .venv
    ```sh
    cp .env.example .env
    ```
+
+   Edit `.env` and replace `POSTGRES_PASSWORD=change-me-before-running` before starting the stack. The file is ignored by Git.
 
 2. Start PostgreSQL 16:
 
@@ -127,6 +131,12 @@ PGPASSWORD="$POSTGRES_PASSWORD" psql -h "$POSTGRES_HOST" -p "$POSTGRES_PORT" -U 
 
 ```sh
 .venv/bin/python -m parser.parse_logs data/collection-YYYYMMDDTHHMMSSZ.log
+```
+
+The parser safely ignores a report that was already stored, so rerunning it does not inflate error counts. If you are updating an existing local database from an earlier version, reapply `schema.sql` once to add its idempotency index and rebuild the summaries:
+
+```sh
+docker compose exec -T postgres sh -c 'psql -U "$POSTGRES_USER" -d "$POSTGRES_DB"' < schema.sql
 ```
 
 Verify the parser logic without a database:
@@ -206,7 +216,7 @@ For a step-by-step Ubuntu EC2 deployment, including a restricted security group,
 ## Limitations and future work
 
 - This is a single-host learning deployment: it has no high availability, backups, TLS termination, authentication, or secret manager.
-- The parser is manually rerun after each collection and can re-ingest a report; add durable ingestion checkpoints and a scheduled parser worker.
+- The parser is manually rerun after each collection; add a scheduled parser worker or event-driven ingestion for hands-off operation.
 - RAG uses local embeddings and a third-party Gemini API; add evaluation datasets, access controls, rate limits, and human approval before production remediation.
 - Add alerting, structured PostgreSQL logging, database migrations, and HTTPS behind a reverse proxy for a production-ready service.
 

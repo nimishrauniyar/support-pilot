@@ -1,5 +1,6 @@
-# Local secrets
-.env
+# Local secrets, including an editor's accidental backup such as .env000.
+.env*
+!.env.example
 
 # Python
 __pycache__/

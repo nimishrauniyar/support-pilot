@@ -94,10 +94,15 @@ def parse_log_line(raw_line: str) -> LogEvent | None:
     if not match:
         return None
     message = match.group("message")
+    level = match.group("level")
+    category = classify(message)
+    # Connection audit entries are expected noise; retain incidents and slow queries only.
+    if level not in {"ERROR", "FATAL", "PANIC", "WARNING"} and category != "slow_query":
+        return None
     return LogEvent(
         ts=parse_timestamp(match.group("ts")),
-        level=match.group("level"),
-        category=classify(message),
+        level=level,
+        category=category,
         message=message,
         raw_line=raw_line.rstrip("\n"),
     )
@@ -156,20 +161,26 @@ def group_events(events: Iterable[LogEvent]) -> dict[tuple[str, str], tuple[int,
 
 
 def save_results(events: list[LogEvent], metrics: list[SystemMetrics], database_url: str) -> None:
-    """Keep every raw event, but upsert its summary group for fast dashboard queries."""
+    """Store each raw line once, then update summaries only for new evidence."""
     import psycopg
 
     with psycopg.connect(database_url) as connection:
         with connection.cursor() as cursor:
-            cursor.executemany(
-                """
+            inserted_events: list[LogEvent] = []
+            for event in events:
+                cursor.execute(
+                    """
                 INSERT INTO log_events (ts, level, category, message, raw_line)
                 VALUES (%s, %s, %s, %s, %s)
+                ON CONFLICT (raw_line) DO NOTHING
+                RETURNING id
                 """,
-                [(event.ts, event.level, event.category, event.message, event.raw_line) for event in events],
-            )
+                    (event.ts, event.level, event.category, event.message, event.raw_line),
+                )
+                if cursor.fetchone() is not None:
+                    inserted_events.append(event)
 
-            for (category, signature), (count, first_seen, last_seen) in group_events(events).items():
+            for (category, signature), (count, first_seen, last_seen) in group_events(inserted_events).items():
                 cursor.execute(
                     """
                     INSERT INTO error_groups (category, signature, count, first_seen, last_seen)

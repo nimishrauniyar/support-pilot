@@ -33,6 +33,13 @@ psql_sql() {
     sh "$1"
 }
 
+hold_connection() {
+  # Disable duration logging only in this disposable test session before holding it open.
+  compose exec -T postgres sh -c \
+    'PGPASSWORD="$POSTGRES_PASSWORD" exec psql -v ON_ERROR_STOP=1 -h 127.0.0.1 -U "$POSTGRES_USER" -d "$POSTGRES_DB" -c "SET log_min_duration_statement = -1; SELECT pg_sleep(5);"' \
+    >/dev/null 2>&1 || true
+}
+
 echo "1/4 Creating failed login entries..."
 # TCP plus a wrong password makes PostgreSQL produce authentication failures.
 attempt=1
@@ -66,8 +73,8 @@ esac
 session_count=$((max_connections + 5))
 i=1
 while [ "$i" -le "$session_count" ]; do
-  # Sleep briefly so successful clients overlap and exhaust the connection limit.
-  (psql_sql 'SELECT pg_sleep(5);' >/dev/null 2>&1 || true) &
+  # Keep successful clients overlapping long enough to exhaust the connection limit.
+  hold_connection &
   i=$((i + 1))
 done
 wait

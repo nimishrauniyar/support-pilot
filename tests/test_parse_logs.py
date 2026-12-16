@@ -43,6 +43,13 @@ def test_classifies_other() -> None:
     assert event.category == "other"
 
 
+def test_ignores_normal_connection_audit_entries() -> None:
+    event = parse_log_line(
+        "2026-12-14 17:40:03.000 UTC [902] LOG:  connection authorized: user=supportpilot database=supportpilot"
+    )
+    assert event is None
+
+
 def test_normalizes_numbers_and_ids_into_a_signature() -> None:
     signature = normalize_message("process=123 failed for id=456 after 7.5 seconds")
     assert signature == "process=<id> failed for id=<id> after <number> seconds"
