@@ -17,6 +17,7 @@ if ! compose ps --status running --services | grep -qx 'postgres'; then
 fi
 
 attempt=1
+# shellcheck disable=SC2016 # These variables expand when this command runs inside the container.
 while ! compose exec -T postgres sh -c 'pg_isready -U "$POSTGRES_USER" -d "$POSTGRES_DB"' >/dev/null 2>&1; do
   if [ "$attempt" -ge 20 ]; then
     echo "PostgreSQL did not become ready within 20 seconds." >&2
@@ -28,6 +29,7 @@ while ! compose exec -T postgres sh -c 'pg_isready -U "$POSTGRES_USER" -d "$POST
 done
 
 psql_sql() {
+  # shellcheck disable=SC2016 # The inner shell, not this script, receives the database settings.
   compose exec -T postgres sh -c \
     'PGPASSWORD="$POSTGRES_PASSWORD" exec psql -v ON_ERROR_STOP=1 -h 127.0.0.1 -U "$POSTGRES_USER" -d "$POSTGRES_DB" -c "$1"' \
     sh "$1"
@@ -35,6 +37,7 @@ psql_sql() {
 
 hold_connection() {
   # Disable duration logging only in this disposable test session before holding it open.
+  # shellcheck disable=SC2016 # The inner shell, not this script, receives the database settings.
   compose exec -T postgres sh -c \
     'PGPASSWORD="$POSTGRES_PASSWORD" exec psql -v ON_ERROR_STOP=1 -h 127.0.0.1 -U "$POSTGRES_USER" -d "$POSTGRES_DB" -c "SET log_min_duration_statement = -1; SELECT pg_sleep(5);"' \
     >/dev/null 2>&1 || true
@@ -44,6 +47,7 @@ echo "1/4 Creating failed login entries..."
 # TCP plus a wrong password makes PostgreSQL produce authentication failures.
 attempt=1
 while [ "$attempt" -le 3 ]; do
+  # shellcheck disable=SC2016 # The PostgreSQL container expands its own environment variables.
   compose exec -T -e PGPASSWORD=incorrect-password postgres sh -c \
     'psql -h 127.0.0.1 -U "$POSTGRES_USER" -d "$POSTGRES_DB" -c "SELECT 1"' \
     >/dev/null 2>&1 || true
